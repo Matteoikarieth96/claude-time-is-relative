@@ -2178,6 +2178,18 @@ def weighted_median(pairs):
     return None
 
 
+# A kind's median looks only at its last RECENT_TASKS tasks: over the whole history it keeps the
+# pace of months ago. On one user's 6,400 tasks, whose recent ones ran at about half the
+# whole-history median, within 2x with the kind right went from 43% to 61% on the last 300 tasks.
+# Windows of 40 to 150 tasks did about as well.
+RECENT_TASKS = 80
+
+
+def recent_tasks(tasks):
+    """The last RECENT_TASKS of these tasks, by start time."""
+    return sorted(tasks, key=lambda t: t["start_ts"])[-RECENT_TASKS:]
+
+
 class Predictor:
     """Raw time estimate for a request: the median of past tasks of the same kind (see KINDS),
     re-timed for a model and effort. Also finds the most similar past requests, which the block
@@ -2219,8 +2231,8 @@ class Predictor:
         return scored[:k]
 
     def category_median(self, cat, model, effort, kind=None, brief=None):
-        """Median re-timed duration of the category's tasks of this kind; with too few of them, of
-        all tasks of this kind; kind None = every kind. None when the kind has under 5 tasks.
+        """Median re-timed duration of the category's last RECENT_TASKS tasks of this kind; with too
+        few of them, of all tasks of this kind; kind None = every kind, the whole history. None when the kind has under 5 tasks.
         brief True or False (kind "agents" only): just the tasks whose subagents were brief, or not
         (see BRIEF_AGENT_S), None when there are under 5 of them."""
         key = (cat, model, effort, kind, brief)
@@ -2238,6 +2250,8 @@ class Predictor:
                 if len(group) < 5:
                     self.medians[key] = None  # too few of this kind: no estimate, not a mixed one
                     return None
+            if kind is not None:
+                group = recent_tasks(group)
             if len(group) < 5:
                 group = self.work
             values = [v for v in (retime(t, self.lat, model, effort) for t in group) if v]
