@@ -167,6 +167,28 @@ class BriefSubagents(unittest.TestCase):
                                task_eta.pct(sorted(t["dur_s"] for t in few), 0.5))
 
 
+class RecentPace(unittest.TestCase):
+    """A kind's estimate follows the pace of its last tasks, not of the whole history."""
+
+    LAT = {"opus-5-5|xhigh": (16.0, 4000)}
+
+    def quick(self, start, dur):
+        t = fake_task("opus-5-5", "xhigh", start, dur=dur)
+        t.update(tools=2, agents=0)
+        return t
+
+    def test_old_slow_tasks_no_longer_count(self):
+        n = task_eta.RECENT_TASKS
+        work = [self.quick(T0 + i, 600) for i in range(3 * n)] + [self.quick(T0 + 10 * n + i, 60) for i in range(n)]
+        for order in (work, work[::-1]):  # by start time, whatever order the index gives them in
+            pred = task_eta.Predictor(order, self.LAT)
+            self.assertAlmostEqual(pred.category_median(None, "opus-5-5", "xhigh", "quick"), 60.0)
+
+    def test_short_history_uses_every_task(self):
+        pred = task_eta.Predictor([self.quick(T0 + i, 100 + i) for i in range(7)], self.LAT)
+        self.assertAlmostEqual(pred.category_median(None, "opus-5-5", "xhigh", "quick"), 103.0)
+
+
 class BigWrites(unittest.TestCase):
     """A Write or Edit of about 150 lines or more counts as 3 tool calls for the kinds."""
 
